@@ -49,13 +49,13 @@ export function addRose(buf, rng, rose, count) {
 
     let color
     if (isEdge) {
-      color = rng() < 0.1 ? GOLD : mix(CRIMSON, BLUSH, 0.25 + 0.35 * lk)
+      color = rng() < 0.12 ? GOLD : mix(CRIMSON, BLUSH, 0.3 + 0.4 * lk)
     } else if (isSide) {
       color = mul(DEEP, 0.8 + rng() * 0.4)
     } else {
-      const body = mix(DEEP, CRIMSON, 0.45 + 0.55 * b)
-      const blush = Math.pow(b, 5) * (0.2 + 0.35 * lk)
-      color = mul(mix(body, BLUSH, blush), (1 - 0.4 * Math.abs(a) ** 3) * (1.08 - 0.25 * lk) * (0.94 + rng() * 0.1))
+      const body = mix(DEEP, CRIMSON, 0.6 + 0.4 * b)
+      const blush = Math.pow(b, 4) * (0.25 + 0.4 * lk)
+      color = mul(mix(body, BLUSH, blush), (1 - 0.3 * Math.abs(a) ** 3) * (1.12 - 0.15 * lk) * (0.94 + rng() * 0.1))
     }
 
     buf.push({
@@ -67,7 +67,7 @@ export function addRose(buf, rng, rose, count) {
       dur: T.budSwell,
       open: rose.open + (1 - lk) * 1.2 + j * 0.1 + rng() * 0.08,
       seed: rng(),
-      size: 0.0085 + rng() * 0.0035,
+      size: 0.011 + rng() * 0.004,
     })
     // remember some dots: the kiss is made from them
     if (!isSide && rng() < 0.35) buf.donors.push(pos, color)

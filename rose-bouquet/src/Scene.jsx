@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { Bloom, DepthOfField, EffectComposer } from '@react-three/postprocessing'
-import * as THREE from 'three'
+import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import Bouquet from './Bouquet.jsx'
 import Kiss from './Kiss.jsx'
 import Sparkles from './Sparkles.jsx'
 import { buildBouquet } from './shapes/buildBouquet.js'
 import { glowFragment, glowVertex } from './shaders/particles.js'
-import { fadeAt, LAYOUT, smoothstep, TIMELINE as T } from './timeline.js'
+import { fadeAt, smoothstep, TIMELINE as T } from './timeline.js'
 import { makeMaterial } from './pointsMaterial.js'
 
 // Address bar options: ?t=14 freezes at 14s, ?solo shows one big rose.
@@ -15,8 +14,8 @@ const params = new URLSearchParams(window.location.search)
 const frozenTime = params.get('t') === null ? null : Number(params.get('t'))
 const solo = params.has('solo')
 
-// Runs first every frame: moves time on, the camera, the focus and the message.
-function Clock({ timeRef, replayKey, messageRef, focusRef, hero }) {
+// Runs first every frame: moves time on, the camera and the message.
+function Clock({ timeRef, replayKey, messageRef }) {
   useEffect(() => {
     timeRef.current = 0
   }, [replayKey, timeRef])
@@ -30,10 +29,6 @@ function Clock({ timeRef, replayKey, messageRef, focusRef, hero }) {
     // slow dolly in while the flowers open
     state.camera.position.z = 11.8 - 1.0 * smoothstep(0, T.kissStart, t)
     state.camera.lookAt(0, -0.1, 0)
-
-    // focus on the main rose, then on the kiss
-    const k = smoothstep(T.kissStart + 1, T.kissStart + 3.5, t)
-    focusRef.current?.target?.lerpVectors(new THREE.Vector3(...hero), new THREE.Vector3(...LAYOUT.lips), k)
 
     const el = messageRef.current
     if (el) {
@@ -59,7 +54,6 @@ function Glow({ timeRef }) {
 
 export default function Scene({ replayKey, messageRef }) {
   const timeRef = useRef(0)
-  const focusRef = useRef()
   const data = useMemo(() => buildBouquet({ solo }), [])
 
   return (
@@ -69,14 +63,13 @@ export default function Scene({ replayKey, messageRef }) {
       camera={{ fov: 35, position: [0, -0.1, 11.8], near: 0.1, far: 100 }}
     >
       <color attach="background" args={['#000000']} />
-      <Clock timeRef={timeRef} replayKey={replayKey} messageRef={messageRef} focusRef={focusRef} hero={data.hero} />
+      <Clock timeRef={timeRef} replayKey={replayKey} messageRef={messageRef} />
       <Glow timeRef={timeRef} />
       <Sparkles timeRef={timeRef} />
       <Bouquet data={data} timeRef={timeRef} />
       {!solo && <Kiss data={data} timeRef={timeRef} />}
       <EffectComposer>
-        <DepthOfField ref={focusRef} target={[0, 0, 0]} worldFocusRange={2.2} bokehScale={2.2} />
-        <Bloom intensity={0.5} luminanceThreshold={0.42} luminanceSmoothing={0.3} mipmapBlur radius={0.6} />
+        <Bloom intensity={0.85} luminanceThreshold={0.32} luminanceSmoothing={0.25} mipmapBlur radius={0.55} />
       </EffectComposer>
     </Canvas>
   )

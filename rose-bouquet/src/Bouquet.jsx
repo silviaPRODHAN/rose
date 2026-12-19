@@ -33,7 +33,7 @@ export default function Bouquet({ data, timeRef }) {
     u.uFade.value = fadeAt(t)
     u.uPx.value = pxScale(state)
     // bouquet steps back a little while the kiss forms
-    u.uDim.value = 1 - 0.45 * smoothstep(T.kissStart + 0.5, T.kissStart + 3, t)
+    u.uDim.value = 1 - 0.25 * smoothstep(T.kissStart + 0.5, T.kissStart + 3, t)
 
     // gentle turn, settling to still before the kiss (so the dots line up)
     const settle = 1 - smoothstep(T.openStart + 4.5, T.kissStart, t)

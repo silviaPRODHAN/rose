@@ -51,7 +51,7 @@ export const particleFragment = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - 0.5);
     if (d > 0.5) discard;
-    gl_FragColor = vec4(vColor * (1.0 - d * 0.6), 1.0);
+    gl_FragColor = vec4(vColor * (1.0 - d * 0.4), 1.0);
   }
 `
 
@@ -125,8 +125,8 @@ export const heartsVertex = /* glsl */ `
     float seed = aInfo.z;
     float grow = smoothstep(0.0, 0.4, age);
     vec3 c = aCenter + aVel * age * (aInfo.w > 0.5 ? 1.0 : 1.0 - 0.3 * age)
-           + vec3(sin(age * 2.2 + seed * 6.0) * 0.12 * aInfo.w, 0.0, 0.0);
-    float tilt = sin(age * 1.5 + aCenter.x * 9.0) * 0.35;
+           + vec3(sin(age * 2.2 + aVel.x * 20.0) * 0.12 * aInfo.w, 0.0, 0.0); // whole heart sways together
+    float tilt = sin(age * 1.5 + aVel.z * 9.0) * 0.3;
     vec3 l = vec3(position.x * cos(tilt) - position.y * sin(tilt), position.x * sin(tilt) + position.y * cos(tilt), 0.0);
     vec3 p = c + l * grow;
 
@@ -171,7 +171,7 @@ export const sparkleVertex = /* glsl */ `
     gl_PointSize = aInfo.y * uPx / -mv.z;
     float twinkle = 0.5 + 0.5 * sin(uTime * (0.8 + aInfo.x) + aInfo.x * 40.0);
     float intro = smoothstep(0.5, 3.0, uTime);
-    vColor = toLinear(color) * twinkle * intro * uFade * 0.55;
+    vColor = toLinear(color) * twinkle * intro * uFade * 0.8;
   }
 `
 
@@ -191,7 +191,7 @@ export const glowFragment = /* glsl */ `
   void main() {
     vec2 q = (vPos - vec2(0.0, 0.8)) / vec2(2.6, 4.6);
     float d = length(q);
-    vec3 c = vec3(0.16, 0.015, 0.04) * pow(clamp(1.0 - d, 0.0, 1.0), 1.4);
+    vec3 c = vec3(0.3, 0.02, 0.07) * pow(clamp(1.0 - d, 0.0, 1.0), 1.6);
     gl_FragColor = vec4(toLinear(c) * (0.4 + 0.6 * uFade), 1.0);
   }
 `

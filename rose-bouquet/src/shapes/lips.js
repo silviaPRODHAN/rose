@@ -66,7 +66,7 @@ export function buildLips(rng, donors, count = 28000) {
     // dots near the middle of the mouth arrive first
     const delay = T.kissStart + (Math.abs(x) * 0.5 + rng() * 0.5) * T.kissSpread
     info.push(delay, rng())
-    size.push(0.0095 + rng() * 0.004)
+    size.push(0.014 + rng() * 0.004)
   }
 
   return {
@@ -98,9 +98,9 @@ export function buildHearts(rng) {
     const scale = 0.1 + rng() * 0.1
     const tint = mix(BLUSH, CRIMSON, rng() * 0.6)
     const c0 = [C[0] + (rng() - 0.5) * 0.3, C[1] + 0.05, C[2] + 0.2]
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 650; i++) {
       const [hx, hy] = heart(rng() * Math.PI * 2)
-      const k = rng() < 0.6 ? 1 : Math.sqrt(rng())
+      const k = rng() < 0.7 ? 1 : Math.sqrt(rng()) * 0.9
       local.push(hx * k * scale, hy * k * scale, 0)
       center.push(...c0)
       vel.push(...v)

@@ -32,7 +32,7 @@ export function addStem(buf, rng, path, rose, count = 700) {
       appear: rose.launch + u * rose.grow,
       dur: 0.5,
       seed: rng(),
-      size: 0.009 + rng() * 0.003,
+      size: 0.011 + rng() * 0.003,
     })
   }
 }
@@ -70,7 +70,7 @@ export function addRibbon(buf, rng, count = 3200) {
       appear: T.ribbon + rng() * 0.2,
       dur: 1.6,
       seed: rng(),
-      size: 0.009 + rng() * 0.004,
+      size: 0.012 + rng() * 0.004,
     })
   }
 }
