@@ -1,66 +1,76 @@
 import { LAYOUT, TIMELINE as T } from '../timeline.js'
 import { add, bezier, jitter, mix, mul, sub } from './math.js'
+import { GOLD, RIBBON, STEM } from './palette.js'
 
-const STEM_GREEN = [0.1, 0.34, 0.14]
-const STEM_RED = [0.5, 0.12, 0.06]
-
-// Where a dot of a growing branch/bud starts: pulled in towards the column top,
-// so the whole bouquet looks like it expands outwards.
-export const fromCentre = (p, k = 0.12) => mix(LAYOUT.columnTop, p, k)
-
-// The main stem: one fuzzy column of dots that grows from the top downwards.
-export function addColumn(buf, rng, count = 9000) {
-  const top = LAYOUT.columnTop[1] + 0.25
-  const bottom = LAYOUT.columnBottom
-  for (let i = 0; i < count; i++) {
-    const f = rng()
-    const y = top + (bottom - top) * f
-    const hair = rng() < 0.1
-    const r = hair ? 0.07 + rng() * 0.06 : Math.abs(gauss(rng)) * 0.04
-    const a = rng() * Math.PI * 2
-    const pos = [Math.cos(a) * r * (1 + f * 0.3), y, Math.sin(a) * r * 0.8]
-    const red = rng() < 0.22
-    buf.push({
-      pos,
-      origin: add(pos, [0, 0.2, 0]),
-      color: mul(red ? STEM_RED : STEM_GREEN, 0.6 + rng() * 0.6),
-      appear: Math.max(0, f - 0.05) ** 2 * T.stemGrow,
-      dur: 0.6,
-      seed: rng(),
-      size: hair ? 0.011 : 0.016 + rng() * 0.008,
-    })
-  }
-}
-
-// Curved branch from the column top out to one rose.
-export function branchPath(rng, rose) {
-  const c = LAYOUT.columnTop
-  const p = sub(rose.pos, mul(rose.normal, rose.scale * 0.28))
-  return [
-    c,
-    add(c, [(rng() - 0.5) * 0.2, 0.6, 0]),
-    add(mix(c, p, 0.55), [0, 0.15, 0]),
-    p,
+// One stem: a thin line from the bottom, up to the ribbon tie, then curving to its flower.
+// u = 0 at the bottom, 1 at the flower.
+export function stemPath(rng, rose) {
+  const jx = (rng() - 0.5) * 0.14
+  const jz = (rng() - 0.5) * 0.1
+  const tie = add(LAYOUT.tie, [jx * 0.3, 0, jz * 0.3])
+  const foot = [jx * 2.2, LAYOUT.bottom, jz]
+  const top = sub(rose.pos, mul(rose.normal, rose.scale * 0.3))
+  const curve = [
+    tie,
+    add(tie, [rose.pos[0] * 0.12, 0.8, 0]),
+    sub(top, add(mul(rose.normal, 0.35), [0, 0.35, 0])),
+    top,
   ]
+  const SPLIT = 0.38
+  return (u) =>
+    u < SPLIT ? mix(foot, tie, u / SPLIT) : bezier(curve, (u - SPLIT) / (1 - SPLIT))
 }
 
-// Thin dotted branch line.
-export function addBranch(buf, rng, path, rose, count = 170) {
+// Thin line of green dots that grows upwards.
+export function addStem(buf, rng, path, rose, count = 700) {
   for (let i = 0; i < count; i++) {
-    const s = rng()
-    const pos = add(bezier(path, s), jitter(rng, 0.01))
+    const u = rng()
     buf.push({
-      pos,
-      origin: fromCentre(pos),
-      color: mul(rng() < 0.2 ? STEM_RED : STEM_GREEN, 0.6 + rng() * 0.5),
-      appear: rose.launch,
-      dur: T.budTravel,
+      pos: add(path(u), jitter(rng, 0.006)),
+      origin: path(Math.max(0, u - 0.03)),
+      color: mul(STEM, 0.7 + rng() * 0.5),
+      appear: rose.launch + u * rose.grow,
+      dur: 0.5,
       seed: rng(),
-      size: 0.012 + rng() * 0.006,
+      size: 0.009 + rng() * 0.003,
     })
   }
 }
 
-function gauss(rng) {
-  return Math.sqrt(-2 * Math.log(rng() + 1e-9)) * Math.cos(2 * Math.PI * rng())
+// Satin ribbon bow where the stems are tied.
+export function addRibbon(buf, rng, count = 3200) {
+  const c = add(LAYOUT.tie, [0, 0.02, 0.2])
+  for (let i = 0; i < count; i++) {
+    const r = rng()
+    let p
+    let shine
+    if (r < 0.6) {
+      // two loops (a figure-eight)
+      const th = rng() * Math.PI * 2
+      const s = 1 + Math.sin(th) ** 2
+      const w = (rng() - 0.5) * 0.07
+      p = [0.36 * Math.cos(th) / s, (0.26 * Math.sin(th) * Math.cos(th)) / s + w, 0.04 * Math.sin(th * 2)]
+      shine = 0.5 + 0.5 * Math.cos(th * 2)
+    } else if (r < 0.7) {
+      // knot
+      p = jitter(rng, 0.05)
+      shine = 0.6
+    } else {
+      // two wavy tails
+      const side = rng() < 0.5 ? -1 : 1
+      const t = rng()
+      p = [side * (0.05 + 0.2 * t) + 0.03 * Math.sin(t * 9), -0.5 * t, 0.03 * Math.sin(t * 6) + (rng() - 0.5) * 0.06 * (1 - t * 0.5)]
+      shine = 0.4 + 0.4 * Math.sin(t * 7)
+    }
+    const color = rng() < 0.06 ? GOLD : mul(RIBBON, 0.65 + 0.4 * shine)
+    buf.push({
+      pos: add(c, p),
+      origin: c,
+      color,
+      appear: T.ribbon + rng() * 0.2,
+      dur: 1.6,
+      seed: rng(),
+      size: 0.009 + rng() * 0.004,
+    })
+  }
 }

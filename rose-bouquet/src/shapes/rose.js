@@ -1,20 +1,20 @@
 import { TIMELINE as T } from '../timeline.js'
-import { add, basis, jitter, mul, sub } from './math.js'
-import { fromCentre } from './stem.js'
+import { add, basis, jitter, mix, mul, sub } from './math.js'
+import { BLUSH, CRIMSON, DEEP, GOLD, STEM } from './palette.js'
 
-const RED = [0.95, 0.05, 0.05]
-const DARK_RED = [0.22, 0.0, 0.01]
-const SEPAL_GREEN = [0.1, 0.45, 0.2]
 const GOLDEN_ANGLE = 2.39996
 
-// One rose: layers of curled petals, tight in the middle and opening at the edge.
-// Each dot also has a "bud" place (closed rosebud) and a start place near the centre.
-export function addRose(buf, rng, rose, count = 4500) {
+// One rose made of fine dots. Petals are cupped, inner ones curl in, outer ones flare.
+// Colour runs from deep crimson inside to blush at the petal tips, with gold glints on the edges.
+// Each dot has 3 places: tip of the stem (start) -> closed bud -> open flower.
+// Petals open one by one, outer petals first.
+export function addRose(buf, rng, rose, count) {
   const { pos: P, normal: n, scale: s } = rose
+  count = count ?? Math.round(13000 * (s / 0.6) ** 2)
   const { u, v } = basis(n)
-  const layers = 6
-  const startAt = fromCentre(P) // bud starts small near the centre, then flies out
-  const launchPos = (bud) => add(startAt, mul(sub(bud, P), 0.45))
+  const layers = 7
+  const tip = sub(P, mul(n, s * 0.3))
+  const budAt = rose.launch + rose.grow
 
   const toWorld = (r, ang, z) =>
     add(P, mul(add(add(mul(u, r * Math.cos(ang)), mul(v, r * Math.sin(ang))), mul(n, z)), s))
@@ -24,71 +24,71 @@ export function addRose(buf, rng, rose, count = 4500) {
     const lk = (k + 0.5) / layers
     const petals = k === 0 ? 2 : k < 3 ? 3 : 5
     const j = Math.floor(rng() * petals)
-    const a = rng() * 2 - 1                       // across the petal (-1 side, 0 middle, 1 side)
-    const top = 1 - 0.22 * a * a                  // rounded petal tip
+    const a = rng() * 2 - 1                    // across the petal: -1 side, 0 middle, 1 side
+    const top = 1 - 0.22 * a * a               // rounded petal tip
     const part = rng()
-    // 22% top edge (bright outline), 7% side edge (dark), rest the petal surface
-    const b = part < 0.22 ? top * (0.97 + rng() * 0.03) : top * Math.pow(rng(), 0.7)
-    const isTopEdge = part < 0.22
-    const isSide = !isTopEdge && part < 0.29
+    const isEdge = part < 0.2                  // bright petal outline
+    const isSide = !isEdge && part < 0.26      // dark line between petals
+    const b = isEdge ? top * (0.97 + rng() * 0.03) : top * Math.pow(rng(), 0.7)
 
     const A = isSide ? Math.sign(a) || 1 : a
     const R = 0.15 + 0.85 * lk
     const ang = k * GOLDEN_ANGLE + (j * Math.PI * 2) / petals + A * (Math.PI / petals) * 1.15 + b * 0.25
     const b3 = b * b * b
     let r = R * (0.1 + 0.9 * b)
-    r -= 0.18 * R * b3 * (1 - lk)                // inner petals curl in at the tip
-    r += 0.22 * lk * lk * b3                      // outer petals flare out
-    let z = (0.78 - 0.38 * lk) * b - 0.28 * lk * lk * b3 - 0.25
-    if (isTopEdge) r += 0.015 * Math.sin(a * 8 + j * 2) // ruffled edge
+    r -= 0.18 * R * b3 * (1 - lk)              // inner petals curl in
+    r += 0.24 * lk * lk * b3                   // outer petals flare out
+    let z = (0.8 - 0.38 * lk) * b - 0.3 * lk * lk * b3 - 0.25
+    if (isEdge) r += 0.014 * Math.sin(a * 8 + j * 2)
 
-    const pos = add(toWorld(r, ang, z), jitter(rng, 0.003))
-    // closed rosebud: a teardrop pointing outwards
+    const pos = add(toWorld(r, ang, z), jitter(rng, 0.002))
     const bud = add(
-      toWorld(0.22 * Math.sin(Math.PI * (0.25 + 0.75 * b)) * (0.5 + 0.5 * lk), ang, 0.5 * b - 0.22),
-      jitter(rng, 0.02 * s)
+      toWorld(0.22 * Math.sin(Math.PI * (0.25 + 0.75 * b)) * (0.5 + 0.5 * lk), ang, 0.52 * b - 0.22),
+      jitter(rng, 0.015 * s)
     )
 
-    // petal surface gets lighter towards its tip, darker at its sides and deep inside;
-    // tips are bright outlines, sides dark lines: this is what makes petals readable
     let color
-    if (isTopEdge) color = mul(RED, 1.12 - 0.2 * lk + rng() * 0.08)
-    else if (isSide) color = mul(DARK_RED, 0.8 + rng() * 0.4)
-    else color = mul(RED, (0.72 + 0.33 * b) * (1 - 0.4 * Math.pow(Math.abs(a), 3)) * (1.05 - 0.3 * lk) * (0.92 + rng() * 0.12))
+    if (isEdge) {
+      color = rng() < 0.1 ? GOLD : mix(CRIMSON, BLUSH, 0.25 + 0.35 * lk)
+    } else if (isSide) {
+      color = mul(DEEP, 0.8 + rng() * 0.4)
+    } else {
+      const body = mix(DEEP, CRIMSON, 0.45 + 0.55 * b)
+      const blush = Math.pow(b, 5) * (0.2 + 0.35 * lk)
+      color = mul(mix(body, BLUSH, blush), (1 - 0.4 * Math.abs(a) ** 3) * (1.08 - 0.25 * lk) * (0.94 + rng() * 0.1))
+    }
 
-    // a few dots lag behind while flying out: the red streaks seen in the reel
-    const trail = rng() < 0.12
     buf.push({
       pos,
       bud,
-      origin: launchPos(bud),
-      color: trail ? mul(color, 0.55) : color,
-      appear: rose.launch + (trail ? rng() * 0.8 : rng() * 0.1),
-      dur: T.budTravel,
-      open: rose.open + (1 - lk) * 0.5 + rng() * 0.25,
+      origin: tip,
+      color,
+      appear: budAt + rng() * 0.15,
+      dur: T.budSwell,
+      open: rose.open + (1 - lk) * 1.2 + j * 0.1 + rng() * 0.08,
       seed: rng(),
-      size: 0.011 + rng() * 0.005,
+      size: 0.0085 + rng() * 0.0035,
     })
+    // remember some dots: the kiss is made from them
+    if (!isSide && rng() < 0.35) buf.donors.push(pos, color)
   }
 
-  // Green sepals hugging the bud, staying under the flower when it opens.
+  // Slim green sepals under the flower.
   for (let k = 0; k < 5; k++) {
     const ang = (k / 5) * Math.PI * 2 + rng()
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 70; i++) {
       const t = rng()
-      const w = (rng() - 0.5) * 0.3 * (1 - t)
-      const pos = toWorld(0.34 * t, ang + w, -0.28 - 0.1 * t)
-      const bud = toWorld(0.12 + 0.1 * t, ang + w, -0.25 + 0.3 * t)
+      const w = (rng() - 0.5) * 0.22 * (1 - t)
       buf.push({
-        pos,
-        bud,
-        origin: launchPos(bud),
-        color: mul(SEPAL_GREEN, 0.7 + rng() * 0.5),
-        appear: rose.launch,
-        dur: T.budTravel,
+        pos: toWorld(0.36 * t, ang + w, -0.28 - 0.12 * t),
+        bud: toWorld(0.12 + 0.1 * t, ang + w, -0.25 + 0.3 * t),
+        origin: tip,
+        color: mul(STEM, 0.9 + rng() * 0.5),
+        appear: budAt,
+        dur: T.budSwell,
         open: rose.open,
         seed: rng(),
-        size: 0.012,
+        size: 0.008,
       })
     }
   }

@@ -1,0 +1,9 @@
+// Crimson to blush, with gold highlights.
+export const DEEP = [0.32, 0.0, 0.04]
+export const CRIMSON = [0.8, 0.02, 0.09]
+export const BLUSH = [1.0, 0.55, 0.6]
+export const GOLD = [1.0, 0.78, 0.45]
+export const STEM = [0.12, 0.36, 0.16]
+export const LEAF = [0.05, 0.26, 0.13]
+export const LEAF_VEIN = [0.2, 0.5, 0.3]
+export const RIBBON = [0.98, 0.66, 0.7]

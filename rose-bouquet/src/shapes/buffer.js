@@ -13,6 +13,7 @@ export class ParticleBuffer {
     this.info = []
     this.size = []
     this.dur = []
+    this.donors = [] // [pos, color, pos, color, ...] of rose dots, used for the kiss
   }
 
   push({ pos, bud = pos, origin = pos, color, appear, dur = 0.9, open = -100, seed, alpha = 1, size }) {

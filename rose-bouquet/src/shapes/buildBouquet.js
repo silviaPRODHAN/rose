@@ -1,87 +1,69 @@
 import { LAYOUT, TIMELINE as T } from '../timeline.js'
 import { ParticleBuffer } from './buffer.js'
-import { add, bezier, mulberry32, norm, sub } from './math.js'
-import { addBranch, addColumn, branchPath, fromCentre } from './stem.js'
+import { add, mulberry32, norm, sub } from './math.js'
+import { addRibbon, addStem, stemPath } from './stem.js'
 import { addLeaf } from './leaf.js'
 import { addRose } from './rose.js'
 
-// Spread roses evenly over the front of a ball, like a round bouquet.
+const deg = (d) => (d * Math.PI) / 180
+
+// A loose, natural bouquet: one main rose in front, a ring of 6 around it,
+// and 7 more behind, fanning out at the top and sides.
 function layoutRoses(rng) {
+  const C = LAYOUT.center
   const roses = []
-  const total = 50
-  for (let i = 0; i < total; i++) {
-    const y = 1 - (2 * (i + 0.5)) / total
-    const r = Math.sqrt(1 - y * y)
-    const t = i * 2.39996
-    const d = [Math.cos(t) * r, y, Math.sin(t) * r]
-    if (d[2] < -0.3) continue // hidden behind
-    const depth = 0.9 + rng() * 0.12
-    const R = LAYOUT.radii
+  const rose = (pos, normal, scale) =>
     roses.push({
-      pos: add(LAYOUT.center, [d[0] * R[0] * depth, d[1] * R[1] * depth, d[2] * R[2] * depth]),
-      normal: norm(add(d, [0, 0.1, 0.45])),
-      scale: 0.37 + rng() * 0.07,
-      // inner/lower buds launch first, outer ones later
-      launch: T.budLaunch + Math.pow(rng(), 0.8) * T.budSpread,
+      pos,
+      normal: norm(normal),
+      scale,
+      launch: T.stemLaunch + rng() * T.launchSpread,
+      grow: T.stemGrow + rng() * T.growSpread,
       open: T.openStart + rng() * T.openSpread,
     })
+
+  for (let i = 0; i < 7; i++) {
+    const a = deg(-15 + (i / 6) * 210)
+    rose(add(C, [Math.cos(a) * 1.33, Math.sin(a) * 1.22 + 0.05, -0.35]),
+      [Math.cos(a), Math.sin(a) + 0.2, 0.8], 0.43 + rng() * 0.04)
   }
+  for (let i = 0; i < 6; i++) {
+    const a = deg(90 + i * 60 + (rng() - 0.5) * 12)
+    rose(add(C, [Math.cos(a) * 0.95, Math.sin(a) * 0.8, 0.35]),
+      [Math.cos(a) * 0.55, Math.sin(a) * 0.55 + 0.15, 1], 0.5 + rng() * 0.04)
+  }
+  // the main rose opens last
+  rose(add(C, [0, -0.05, 0.95]), [0, 0.15, 1], 0.6)
+  roses[roses.length - 1].open = T.openStart + T.openSpread
   return roses
 }
 
-export function buildBouquet({ seed = 7, solo = false } = {}) {
+export function buildBouquet({ seed = 11, solo = false } = {}) {
   const rng = mulberry32(seed)
   const buf = new ParticleBuffer()
 
   if (solo) {
     // Debug: one big rose facing the camera, to tune its shape.
-    addRose(buf, rng, { pos: [0, 0, 0], normal: norm([0, 0.6, 1]), scale: 1.3, launch: 0, open: 0 }, 55000)
-    return { arrays: buf.toArrays(), count: buf.count }
+    addRose(buf, rng, { pos: [0, 0, 0], normal: norm([0, 0.6, 1]), scale: 1.3, launch: -10, grow: 0, open: 0 }, 70000)
+    return { arrays: buf.toArrays(), donors: buf.donors, hero: [0, 0, 0] }
   }
 
-  addColumn(buf, rng)
-
-  // Big leaves where the stem meets the bouquet.
-  for (let i = 0; i < 4; i++) {
-    const dir = [(i % 2 ? 1 : -1) * (0.6 + rng() * 0.5), 0.5 + rng() * 0.5, 0.3]
-    addLeaf(buf, rng, add(LAYOUT.columnTop, [0, 0.05 * i, 0.15]), dir, 0.36 + rng() * 0.08,
-      { appear: 0.8 + i * 0.4, dur: 2.0 }, (p) => fromCentre(p, 0.2))
-  }
-
-  for (const rose of layoutRoses(rng)) {
-    const path = branchPath(rng, rose)
-    addBranch(buf, rng, path, rose)
-    const leaves = rng() < 0.55 ? 1 : 0
-    for (let l = 0; l < leaves; l++) {
-      const s = 0.72 + rng() * 0.22
-      const base = bezier(path, s)
-      const out = sub(base, LAYOUT.columnTop)
-      const dir = add(norm([out[0], out[1], 0]), [(rng() - 0.5) * 1.2, (rng() - 0.3) * 0.8, 0.2])
-      addLeaf(buf, rng, base, dir, 0.24 + rng() * 0.07, { appear: rose.launch, dur: T.budTravel }, fromCentre)
-    }
-    // a leaf tucked behind the rose, peeking out between the flowers
-    if (rng() < 0.7) {
-      const side = norm([rose.normal[1] * (rng() - 0.5), -rose.normal[0] * (rng() - 0.5), 0])
-      const tangent = norm(add(side, [rng() - 0.5, rng() - 0.5, 0]))
-      const base = sub(rose.pos, add(rose.normal.map((c) => c * rose.scale * 0.45), tangent.map((c) => -c * 0.05)))
-      addLeaf(buf, rng, base, tangent, 0.3 + rng() * 0.06, { appear: rose.launch, dur: T.budTravel }, fromCentre)
+  const roses = layoutRoses(rng)
+  roses.forEach((rose, i) => {
+    const path = stemPath(rng, rose)
+    addStem(buf, rng, path, rose)
+    // a few slender leaves along the stems, below the flowers
+    if (i % 2 === 0) {
+      const u = 0.5 + rng() * 0.22
+      const base = path(u)
+      const ahead = path(u + 0.02)
+      const side = base[0] >= 0 ? 1 : -1
+      const dir = add(norm(sub(ahead, base)), [side * (0.7 + rng() * 0.5), 0.1, 0.25])
+      addLeaf(buf, rng, base, dir, 0.42 + rng() * 0.12, rose.launch + u * rose.grow)
     }
     addRose(buf, rng, rose)
-  }
+  })
+  addRibbon(buf, rng)
 
-  // Faint floating dust.
-  for (let i = 0; i < 350; i++) {
-    const p = [(rng() * 2 - 1) * 2.0, (rng() * 2 - 1) * 3.3, (rng() * 2 - 1) * 1.5 - 0.5]
-    buf.push({
-      pos: p,
-      origin: add(p, [0, -0.3, 0]),
-      color: rng() < 0.7 ? [0.22, 0.03, 0.03] : [0.05, 0.16, 0.07],
-      appear: 2 + rng() * 10,
-      dur: 2,
-      seed: rng(),
-      size: 0.012,
-    })
-  }
-
-  return { arrays: buf.toArrays(), count: buf.count }
+  return { arrays: buf.toArrays(), donors: buf.donors, hero: roses[roses.length - 1].pos }
 }

@@ -1,66 +1,44 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import * as THREE from 'three'
-import { buildBouquet } from './shapes/buildBouquet.js'
 import { particleFragment, particleVertex } from './shaders/particles.js'
-import { TIMELINE as T } from './timeline.js'
+import { fadeAt, smoothstep, TIMELINE as T } from './timeline.js'
+import { makeGeometry, makeMaterial, pxScale } from './pointsMaterial.js'
 
-// Optional ?t=12 in the address bar freezes the animation at that second.
-// ?solo shows one big rose (for tuning its shape).
-const params = new URLSearchParams(window.location.search)
-const frozenTime = params.get('t') === null ? null : Number(params.get('t'))
-const solo = params.has('solo')
-
-export function fadeAt(t) {
-  return 1 - THREE.MathUtils.smoothstep(t, T.holdUntil, T.holdUntil + T.fadeDuration)
-}
-
-export default function Bouquet({ replayKey, timeRef }) {
+export default function Bouquet({ data, timeRef }) {
   const group = useRef()
 
   const { geometry, material } = useMemo(() => {
-    const { arrays } = buildBouquet({ solo })
-    const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.BufferAttribute(arrays.position, 3))
-    geometry.setAttribute('aBud', new THREE.BufferAttribute(arrays.bud, 3))
-    geometry.setAttribute('aOrigin', new THREE.BufferAttribute(arrays.origin, 3))
-    geometry.setAttribute('color', new THREE.BufferAttribute(arrays.color, 3))
-    geometry.setAttribute('aInfo', new THREE.BufferAttribute(arrays.info, 4))
-    geometry.setAttribute('aSize', new THREE.BufferAttribute(arrays.size, 1))
-    geometry.setAttribute('aDur', new THREE.BufferAttribute(arrays.dur, 1))
-
-    const material = new THREE.ShaderMaterial({
-      vertexShader: particleVertex,
-      fragmentShader: particleFragment,
-      uniforms: {
-        uTime: { value: 0 },
-        uPx: { value: 1000 },
-        uFade: { value: 1 },
-        uOpenDur: { value: T.openDuration },
-      },
+    const a = data.arrays
+    const geometry = makeGeometry({
+      position: [a.position, 3],
+      aBud: [a.bud, 3],
+      aOrigin: [a.origin, 3],
+      color: [a.color, 3],
+      aInfo: [a.info, 4],
+      aSize: [a.size, 1],
+      aDur: [a.dur, 1],
+    })
+    const material = makeMaterial(particleVertex, particleFragment, {
+      uTime: 0, uPx: 1000, uFade: 1, uDim: 1, uOpenDur: T.openDuration,
     })
     return { geometry, material }
-  }, [])
+  }, [data])
 
   useEffect(() => () => { geometry.dispose(); material.dispose() }, [geometry, material])
 
-  useEffect(() => {
-    timeRef.current = 0
-  }, [replayKey, timeRef])
+  useFrame((state) => {
+    const t = timeRef.current
+    const u = material.uniforms
+    u.uTime.value = t
+    u.uFade.value = fadeAt(t)
+    u.uPx.value = pxScale(state)
+    // bouquet steps back a little while the kiss forms
+    u.uDim.value = 1 - 0.45 * smoothstep(T.kissStart + 0.5, T.kissStart + 3, t)
 
-  useFrame((state, delta) => {
-    let t = timeRef.current + Math.min(delta, 0.1)
-    if (t > T.loop) t = 0
-    if (frozenTime !== null) t = frozenTime
-    timeRef.current = t
-
-    const fov = THREE.MathUtils.degToRad(state.camera.fov)
-    material.uniforms.uTime.value = t
-    material.uniforms.uFade.value = fadeAt(t)
-    material.uniforms.uPx.value = (state.size.height * state.viewport.dpr) / (2 * Math.tan(fov / 2))
-
-    group.current.rotation.y = Math.sin(t * 0.25) * 0.12
-    group.current.rotation.z = Math.sin(t * 0.4) * 0.015
+    // gentle turn, settling to still before the kiss (so the dots line up)
+    const settle = 1 - smoothstep(T.openStart + 4.5, T.kissStart, t)
+    group.current.rotation.y = Math.sin(t * 0.35) * 0.22 * settle
+    group.current.rotation.z = Math.sin(t * 0.4) * 0.01 * settle
   })
 
   return (
